@@ -1,0 +1,58 @@
+# wkHostingBuddyController
+
+WormKit module for Worms Armageddon 3.8.1 that brings the usual lobby controls
+to games hosted by HostingBuddy. Supports game settings, weapons, extended
+options, team editing, map generation and local scheme imports.
+
+Place the DLL next to `WA.exe`, with WormKit module loading enabled.
+
+## Chat commands
+
+| Command | Action |
+|---|---|
+| `/hbc` | Status and help. |
+| `/hbc on` | Enable HBC in the current lobby. |
+| `/hbc off` | Disable HBC. |
+| `/hbc cancel` | Cancel queued changes. |
+| `/hbc draft` | Put commands in chat without sending them. |
+| `/hbc import Example.wsc` | Load a scheme from `User/Schemes`. |
+
+Settings are optional. Create `wkHostingBuddyController.ini` next to the DLL
+to override defaults, for example:
+
+```ini
+[General]
+OptimisticUI=0
+NativeHostButtons=1
+[Debug]
+LogToFile=1
+```
+
+`NativeHostButtons=0` uses the interactive host lamp (default); `1` uses native Start and Next Round buttons.
+
+File logging is off by default. When enabled, `Data/hbc.log` rotates at 4 MiB,
+keeping one backup; scheme import details go to `Data/scheme-import.txt`.
+
+## Building
+
+Requires CMake 3.21+, Ninja and a 32-bit MinGW-w64 C/C++ toolchain on PATH.
+Set `MINGW32_ROOT` to select a specific toolchain.
+
+```powershell
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+cmake --build --preset release --target package
+```
+
+The DLL and release ZIP are written to `build/release`. Use the `debug`
+preset for debugging. Tests do not require W:A.
+
+Code style: `.clang-format`.
+For CMake, install `gersemi` with pipx and run
+`gersemi -i --definitions CMakeLists.txt -- CMakeLists.txt`.
+
+Licensed under [WTFPL](LICENSE).
+
+Uses [MinHook](third_party/minhook/UPSTREAM.md), with its
+[license](third_party/minhook/LICENSE.txt) included in the source and DLL.

@@ -1,0 +1,11 @@
+/build/
+/build-*/
+/test-game/
+/Data/
+/research/
+/Release/
+/tools/
+/CMakeUserPresets.json
+/.vscode/
+__pycache__/
+*.pyc
