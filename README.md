@@ -17,8 +17,8 @@ Place the DLL next to `WA.exe`, with WormKit module loading enabled.
 | `/hbc draft` | Put commands in chat without sending them. |
 | `/hbc import Example.wsc` | Load a scheme from `User/Schemes`. |
 
-Settings are optional. Create `wkHostingBuddyController.ini` next to the DLL
-to override defaults, for example:
+The release ZIP includes `wkHostingBuddyController.ini` with the default settings.
+Edit it next to the DLL to override defaults, for example:
 
 ```ini
 [General]

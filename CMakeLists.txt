@@ -279,7 +279,50 @@ if(BUILD_TESTING)
     )
 endif()
 
-install(FILES "$<TARGET_FILE:wkHostingBuddyController>" DESTINATION .)
+file(
+    GENERATE OUTPUT
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/wkHostingBuddyController.ini"
+    CONTENT
+        [=[; Default settings. Restart W:A after editing.
+
+[General]
+; 0 disables the module.
+EnableModule=1
+
+; Enable HBC automatically in your HostingBuddy lobby.
+; 0 requires /hbc on each time.
+AutoEnable=1
+
+; Allow HBC to send commands to HostingBuddy.
+AllowLive=1
+
+; Show changes immediately while waiting for HostingBuddy.
+; 0 shows only confirmed settings.
+OptimisticUI=1
+
+; 0: interactive host lamp. 1: Start / Next Round buttons.
+NativeHostButtons=0
+
+; Enable the scheme dropdown in the lobby.
+NativeSchemeSelector=1
+
+; Schemes use the game's User\Schemes folder by default.
+; Uncomment and change the path to use another folder.
+;SchemesDirectory=D:\Games\Worms Armageddon\User\Schemes
+
+[Debug]
+; Write Data\hbc.log for troubleshooting.
+; At 4 MiB the log is replaced, keeping one backup.
+LogToFile=0
+]=]
+    NEWLINE_STYLE LF
+)
+install(
+    FILES
+        "$<TARGET_FILE:wkHostingBuddyController>"
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/wkHostingBuddyController.ini"
+    DESTINATION .
+)
 set(CPACK_GENERATOR ZIP)
 set(CPACK_SOURCE_GENERATOR "")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)

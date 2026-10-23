@@ -78,11 +78,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          options=(--draft --latest=false)
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            options+=(--prerelease)
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" == true ]]; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          else
+            options=(--draft --latest=false)
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              options+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" dist/*.zip \
+              --verify-tag "${options[@]}" \
+              --title "wkHostingBuddyController $GITHUB_REF_NAME" \
+              --notes "HostingBuddy lobby controls for Worms Armageddon 3.8.1."
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --verify-tag "${options[@]}" \
-            --title "wkHostingBuddyController $GITHUB_REF_NAME" \
-            --notes "HostingBuddy lobby controls for Worms Armageddon 3.8.1."
