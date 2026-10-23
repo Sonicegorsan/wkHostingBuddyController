@@ -60,3 +60,29 @@ jobs:
           name: wkHostingBuddyController-win32
           path: build/release/*.zip
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [format, windows-x86]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: wkHostingBuddyController-win32
+          path: dist
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          options=(--draft --latest=false)
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --verify-tag "${options[@]}" \
+            --title "wkHostingBuddyController $GITHUB_REF_NAME" \
+            --notes "HostingBuddy lobby controls for Worms Armageddon 3.8.1."

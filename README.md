@@ -48,6 +48,9 @@ cmake --build --preset release --target package
 The DLL and release ZIP are written to `build/release`. Use the `debug`
 preset for debugging. Tests do not require W:A.
 
+GitHub Actions builds and tests each push. Version tags (`v*`) also create a draft
+release with the ZIP attached.
+
 Code style: `.clang-format`.
 For CMake, install `gersemi` with pipx and run
 `gersemi -i --definitions CMakeLists.txt -- CMakeLists.txt`.
