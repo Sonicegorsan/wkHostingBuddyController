@@ -45,6 +45,17 @@ jobs:
             mingw-w64-i686-gcc
             mingw-w64-i686-cmake
             mingw-w64-i686-ninja
+      - name: Use validated MinGW-w64 runtime
+        run: |
+          # r532 fails to link DLLs with __mingw_fe_dfl_env unresolved.
+          # Keep the matching runtime packages from the last successful build.
+          base=https://repo.msys2.org/mingw/mingw32
+          revision=14.0.0.r495.g63ebe6cdb
+          pacman -U --noconfirm \
+            "$base/mingw-w64-i686-crt-$revision-1-any.pkg.tar.zst" \
+            "$base/mingw-w64-i686-headers-$revision-1-any.pkg.tar.zst" \
+            "$base/mingw-w64-i686-libwinpthread-$revision-2-any.pkg.tar.zst" \
+            "$base/mingw-w64-i686-winpthreads-$revision-2-any.pkg.tar.zst"
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
       - name: Build
