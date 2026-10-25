@@ -1,5 +1,6 @@
 #include "CommandQueue.h"
 #include "MapQueue.h"
+#include "Settings.h"
 #include <cstdio>
 #include <vector>
 
@@ -14,6 +15,88 @@ int main()
             std::printf("FAILED %s\n", name);
         }
     };
+    for (bool sample : {false, true})
+    {
+        CommandQueue::Queue settings;
+        MapQueue::Queue map;
+        State received;
+        received.kind = 3;
+        received.height = sample ? 696 : 5000;
+        uint32_t turnTime = 25;
+        std::vector<std::string> wire;
+        auto send = [&](const std::string& command) {
+            wire.push_back(command);
+            return true;
+        };
+        auto read = [&](const auto&) { return turnTime; };
+        auto notify = [](auto, const auto&) {};
+        auto dispatch = [&](uint64_t now) {
+            settings.tick(
+                now, read, [&](const auto& r) { return send(r.command); }, notify,
+                map.blocksCommands());
+        };
+        if (sample)
+        {
+            map.enqueue(Kind::Style, 0, received, 0, 0x483ade79u);
+            map.tick(0, received, send);
+            map.chat("SYS::ALL:" + request(Kind::Style, 0, received)->ack);
+            map.tick(500, received, send);
+            map.chat(
+                "SYS::ALL:The land seed will be set to 0x483ADE79 for the next random map generated.");
+            map.tick(1000, received, send);
+        }
+        else
+        {
+            map.enqueue(Kind::Random, 0, received, 1000);
+            map.tick(1000, received, send);
+        }
+        const auto mapCommands = wire.size();
+        auto choose = [&](int value) {
+            settings.enqueue({"turn time", *Settings::command(Settings::Kind::TurnTime, value),
+                0x1000, static_cast<unsigned char>(value)});
+        };
+        choose(30);
+        dispatch(1200);
+        check(wire.size() == mapCommands && settings.requested(0x1000, 1) == 30,
+            "setting waits for the map command reply");
+        map.chat("SYS::ALL:Sending race.png [7400x5000, 64 colours]");
+        if (sample)
+            check(map.received(received) == MapQueue::Event::None && map.busy(),
+                "WMDB PNG cannot confirm a requested generated sample");
+        dispatch(1500);
+        check(wire.size() == mapCommands + 1 && wire.back() == "!turntime 30" && settings.active(),
+            "setting sends despite an unaccepted or mismatched PNG");
+        for (int value : {45, 60, 90, 120, -1})
+            choose(value);
+        settings.received(CommandQueue::Domain::Scheme, read, notify);
+        check(settings.active() && settings.requested(0x1000, 1) == 255,
+            "rapid clicks retain infinity without acknowledging the earlier setting");
+        turnTime = 30;
+        settings.received(CommandQueue::Domain::Scheme, read, notify);
+        dispatch(2000);
+        check(wire.back() == "!turntime inf" && settings.active(),
+            "latest infinity sends after the earlier server acknowledgement");
+        turnTime = 255;
+        settings.received(CommandQueue::Domain::Scheme, read, notify);
+        check(!settings.busy() && map.busy(),
+            "server-confirmed infinity is independent of map confirmation");
+        if (sample)
+        {
+            check(map.tick(16000, received, send) == MapQueue::Event::Timeout && turnTime == 255,
+                "sample mismatch timeout does not roll back confirmed turn time");
+            map.tick(16500, received, send);
+            check(wire.back() == "!seed land default", "failed sample releases its seed override");
+        }
+        else
+        {
+            map.transferProgress(3000, ~0u, true);
+            map.transferProgress(20000, ~0u, true);
+            check(map.tick(20000, received, send) == MapQueue::Event::None && map.busy(),
+                "local map acceptance can outlast the command deadline");
+            check(map.received(received) == MapQueue::Event::Confirmed && turnTime == 255,
+                "accepting the map does not restore the previous turn time");
+        }
+    }
     for (bool reject : {false, true})
     {
         CommandQueue::Queue scheme;
@@ -40,7 +123,7 @@ int main()
             };
             scheme.tick(
                 now, read, [&](const auto& r) { return send(r.command); }, notify,
-                map.busy() || !ready());
+                map.blocksCommands() || !ready());
             map.tick(now, received, send, scheme.active().has_value() || !ready());
         };
         tick(0);
@@ -70,16 +153,18 @@ int main()
             tick(1001);
             check(wire.size() == 3 && wire.back() == "!reload",
                 "map reload follows its setting acknowledgement");
+            tick(1501);
+            check(
+                wire.size() == 3 && !scheme.active(), "map command owns transport until its reply");
             map.chat("SYS::ALL:Reloaded current map [island]");
             tick(1501);
-            check(wire.size() == 3 && !scheme.active(),
-                "import waits for the received map after the bot announcement");
+            check(wire.size() == 4 && wire.back() == b.command && scheme.active() && map.busy(),
+                "independent scheme field resumes while the announced map is still loading");
+            second = 20;
+            scheme.received(CommandQueue::Domain::Scheme, read, notify);
             received.water = 20;
             check(map.received(received) == MapQueue::Event::Confirmed,
                 "received map confirms the priority batch");
-            tick(1502);
-            check(wire.size() == 4 && wire.back() == b.command,
-                "import resumes in order after map confirmation");
         }
         second = 20;
         scheme.received(CommandQueue::Domain::Scheme, read, notify);

@@ -9,6 +9,7 @@ namespace Maps
     void disable();
     void reset();
     bool busy();
+    bool blocksCommands();
     bool awaitingReply();
     void chat(std::string_view envelope);
     void intrinsicReceived();

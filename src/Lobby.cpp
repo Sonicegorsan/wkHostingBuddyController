@@ -1181,7 +1181,7 @@ namespace
         }
         queue.tick(
             GetTickCount64(), queueRead, [](const auto& r) { return send(r.command); }, queueEvent,
-            Maps::busy() || Roster::busy() || !transportReady());
+            Maps::blocksCommands() || Roster::busy() || !transportReady());
         if (presentationDirty)
             refreshPresentation();
         dispatching = false;

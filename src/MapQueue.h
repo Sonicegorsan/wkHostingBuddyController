@@ -84,7 +84,7 @@ namespace MapQueue
         bool enqueue(Kind kind, int value, const State& confirmed, uint64_t now,
             std::optional<unsigned> seed = {}, std::optional<unsigned> placement = {})
         {
-            if (draining_)
+            if (draining_ || (kind == Kind::Random && busy()))
                 return false;
             auto r = request(kind, value, inputState(confirmed));
             if (!r)
@@ -138,6 +138,23 @@ namespace MapQueue
         {
             return phase_ == Phase::Setting || phase_ == Phase::Seed || phase_ == Phase::Clear ||
                    (phase_ == Phase::Map && !announced_);
+        }
+
+        bool blocksCommands() const
+        {
+            return busy() && !(phase_ == Phase::Map && announced_);
+        }
+
+        // Native transfer progress releases transport but does not confirm a map.
+        // Waiting for the user's acceptance has no deadline; a stalled download does.
+        void transferProgress(uint64_t now, unsigned received, bool awaitingAcceptance)
+        {
+            if (phase_ != Phase::Map)
+                return;
+            if (!transferReceived_ || *transferReceived_ != received || awaitingAcceptance)
+                sentAt_ = now;
+            transferReceived_ = received;
+            announced_ = true;
         }
 
         const std::string& command() const
@@ -276,8 +293,10 @@ namespace MapQueue
             if (!busy() || envelope.substr(0, prefix.size()) != prefix)
                 return Event::None;
             auto text = envelope.substr(prefix.size());
-            if (phase_ == Phase::Map && !announced_ && text.size() > 24 && text.back() == ']' &&
-                (text.substr(0, 20) == "Sending random map [" ||
+            const auto metadata = text.rfind(" [");
+            if (phase_ == Phase::Map && !announced_ && metadata != std::string_view::npos &&
+                metadata + 2 < text.size() - 1 && text.back() == ']' &&
+                ((text.substr(0, 8) == "Sending " && metadata > 8) ||
                     text.substr(0, 22) == "Reloaded current map ["))
             {
                 announced_ = true;
@@ -459,6 +478,7 @@ namespace MapQueue
             command_ = command;
             phase_ = phase;
             announced_ = false;
+            transferReceived_.reset();
             sentAt_ = lastSent_ = now;
             hasSent_ = true;
             if (!send(command))
@@ -478,6 +498,7 @@ namespace MapQueue
             phase_ = Phase::Idle;
             draining_ = false;
             announced_ = false;
+            transferReceived_.reset();
             cleanup_ = cleanupAfterMap_ = clearing_ = 0;
         }
 
@@ -502,6 +523,7 @@ namespace MapQueue
         std::vector<Request> batch_;
         std::optional<Request> active_;
         std::optional<unsigned> placementSeed_;
+        std::optional<unsigned> transferReceived_;
         Phase phase_ = Phase::Idle;
         uint64_t lastSent_ = 0, lastInput_ = 0, sentAt_ = 0;
         unsigned cleanup_ = 0, cleanupAfterMap_ = 0, clearing_ = 0;

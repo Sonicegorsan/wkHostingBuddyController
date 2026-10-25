@@ -1,7 +1,7 @@
 # wkHostingBuddyController
 
-WormKit module for Worms Armageddon 3.8.1 that brings the usual lobby controls
-to games hosted by HostingBuddy. Supports game settings, weapons, extended
+WormKit module written by Codex that brings the usual lobby controls to
+HostingBuddy games in Worms Armageddon 3.8.1. Supports game settings, weapons, extended
 options, team editing, map generation and local scheme imports.
 
 Place the DLL next to `WA.exe`, with WormKit module loading enabled.
@@ -32,6 +32,13 @@ LogToFile=1
 
 File logging is off by default. When enabled, `Data/hbc.log` rotates at 4 MiB,
 keeping one backup; scheme import details go to `Data/scheme-import.txt`.
+
+## Known issues
+
+- Applying a generated map thumbnail can load a different WMDB map in HB modes
+  such as Battle Race.
+- Hotseat delay and rope retreat are limited to 127 seconds by HostingBuddy,
+  while W:A supports up to 255. Values above 127 require support in HostingBuddy.
 
 ## Building
 

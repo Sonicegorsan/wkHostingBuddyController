@@ -111,6 +111,12 @@ namespace
                field<void*>(editor, 0) == Hooks::address(0x2561e0);
     }
 
+    bool receivingMap()
+    {
+        // Native 4BB1F0 stores total/received bytes here; completion sets received to -1.
+        return liveThumbnail() && field<unsigned>(lobby, 0x39c78) < field<unsigned>(lobby, 0x39c74);
+    }
+
     bool wantsColourForecast()
     {
         if (!Config::optimisticUI || !liveEditor() || field<int>(editor, 0x40b0) ||
@@ -1112,9 +1118,17 @@ namespace
 
     void advance()
     {
+        const auto now = GetTickCount64();
+        if (liveThumbnail())
+        {
+            const auto received = field<unsigned>(lobby, 0x39c78);
+            const bool awaitingAcceptance =
+                received == ~0u && field<void*>(lobby, 0x39c80) && field<void*>(thumbnail, 0x29614);
+            if (receivingMap() || awaitingAcceptance)
+                transaction.transferProgress(now, received, awaitingAcceptance);
+        }
         const auto event = transaction.tick(
-            GetTickCount64(), accepted,
-            [](const std::string& command) { return Lobby::mapSend(command); },
+            now, accepted, [](const std::string& command) { return Lobby::mapSend(command); },
             !Lobby::mapDispatchReady());
         if (event == MapQueue::Event::Sent)
             Config::log("map queue sent phase=%u command=%s",
@@ -1139,6 +1153,8 @@ namespace
         std::optional<unsigned> seed = {})
     {
         if (!liveThumbnail() || !Lobby::mapReady())
+            return false;
+        if (kind == Kind::Random && (transaction.busy() || receivingMap()))
             return false;
         if (accepted.kind != 2 && transaction.intention(Kind::Style) &&
             (kind == Kind::Type || kind == Kind::Holes || kind == Kind::ReseedHole))
@@ -1261,8 +1277,16 @@ namespace
         {
             if (!Lobby::menuAllowed())
                 return DefSubclassProc(h, msg, wp, lp);
-            if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK)
+            if (msg == WM_LBUTTONDBLCLK)
+                return 0;
+            if (msg == WM_LBUTTONDOWN)
             {
+                if (receivingMap())
+                    return 0;
+                // Native 4481B0 clears this prompt and notifies the client to accept
+                // the downloaded map. Do not replace that click with another !map.
+                if (field<void*>(thumbnail, 0x29614))
+                    return DefSubclassProc(h, msg, wp, lp);
                 if (InputModifiers::fine(static_cast<UINT>(wp)))
                 {
                     Lobby::menuNotice("HBC: previous random map has no verified HB command.");
@@ -2023,11 +2047,17 @@ bool Maps::awaitingReply()
     return transaction.awaitingReply();
 }
 
+bool Maps::blocksCommands()
+{
+    return transaction.blocksCommands();
+}
+
 void Maps::chat(std::string_view envelope)
 {
     const auto before = transaction.phase();
+    const bool awaiting = transaction.awaitingReply();
     auto result = transaction.chat(envelope);
-    if (before != transaction.phase())
+    if (before != transaction.phase() || awaiting != transaction.awaitingReply())
         Config::log("map queue reply phase=%u->%u text=%.*s", static_cast<unsigned>(before),
             static_cast<unsigned>(transaction.phase()), static_cast<int>(envelope.size()),
             envelope.data());

@@ -28,6 +28,48 @@ int main()
     };
     auto ack = [&](Kind k, int n) { return q.chat("SYS::ALL:" + request(k, n, s)->ack); };
     {
+        MapQueue::Queue download;
+        download.enqueue(Kind::Random, 0, s, 0);
+        check(download.blocksCommands(), "pending map takes priority before dispatch");
+        download.tick(0, s, send);
+        for (const auto* text : {"GLB:Guest:ALL:Sending race.png [7400x5000]",
+                 "SYS::ALL:Sending race.png", "SYS::ALL:Sending [7400x5000]"})
+            download.chat(text);
+        check(download.awaitingReply() && download.blocksCommands(),
+            "player or incomplete announcements do not release transport");
+        download.chat("SYS::ALL:Sending race [custom].png [7400x5000, 64 colours]");
+        check(!download.awaitingReply() && !download.blocksCommands() && download.busy(),
+            "named PNG announcement frees commands without confirming the map");
+        download.transferProgress(14000, 1000, false);
+        check(download.tick(15000, s, send) == Event::None,
+            "received bytes extend the download deadline");
+        download.transferProgress(20000, 1000, false);
+        check(download.tick(29000, s, send) == Event::Timeout && !download.busy(),
+            "unchanged byte count cannot keep a stalled download alive");
+
+        download.enqueue(Kind::Random, 0, s, 30000);
+        download.tick(30000, s, send);
+        download.transferProgress(31000, ~0u, true);
+        download.transferProgress(90000, ~0u, true);
+        check(download.tick(90000, s, send) == Event::None && download.busy() &&
+                  !download.blocksCommands() && !download.enqueue(Kind::Random, 0, s, 90000),
+            "local acceptance can wait indefinitely without queuing a replacement map");
+        check(download.received(s) == Event::Confirmed && !download.busy(),
+            "only the native map load completes the pending acceptance");
+
+        download.enqueue(Kind::Random, 0, s, 91000);
+        download.tick(91000, s, send);
+        check(download.awaitingReply(), "a new request does not inherit old transfer progress");
+        download.transferProgress(92000, ~0u, true);
+        download.cancel();
+        download.transferProgress(120000, ~0u, true);
+        check(download.tick(120000, s, send) == Event::None && download.draining(),
+            "cancelled map still permits native acceptance without a false timeout");
+        check(download.received(s) == Event::Cancelled && !download.busy(),
+            "acceptance drains a cancelled request without confirming it");
+        sent.clear();
+    }
+    {
         MapQueue::Queue priority;
         std::vector<std::string> wire;
         auto transmit = [&](const std::string& c) {
@@ -221,30 +263,37 @@ int main()
 
     q.reset();
     sent.clear();
-    q.enqueue(Kind::Random, 0, s, 0);
+    check(q.enqueue(Kind::Random, 0, s, 0), "first random click accepted");
+    check(!q.enqueue(Kind::Random, 0, s, 0), "repeat before dispatch cannot queue another map");
     q.tick(0, s, send);
-    q.enqueue(Kind::Random, 0, s, 10);
-    q.enqueue(Kind::Random, 0, s, 20);
+    check(!q.enqueue(Kind::Random, 0, s, 10) && !q.enqueue(Kind::Random, 0, s, 20),
+        "clicks while awaiting a map cannot queue its replacement");
+    q.chat("SYS::ALL:Sending random map [two islands]");
+    check(!q.awaitingReply() && !q.enqueue(Kind::Random, 0, s, 30),
+        "bot announcement does not unlock cycling before the actual map arrives");
     check(q.randomMapPending(), "random completion feedback waits for active map data");
     q.received(s);
     q.tick(500, s, send);
-    q.received(s);
-    q.tick(1000, s, send);
     check(!q.randomMapPending(), "completion feedback cannot replay after convergence");
-    check(sent.size() == 2 && sent[0] == "!map" && sent[1] == "!map" && !q.busy(),
-        "random clicks coalesce without reload");
+    check(sent.size() == 1 && sent[0] == "!map" && !q.busy(),
+        "received map stays visible without an automatic queued replacement");
+    check(q.enqueue(Kind::Random, 0, s, 600) && q.tick(600, s, send) == Event::Sent,
+        "a fresh click after map receipt can request another map");
+    q.received(s);
     q.reset();
     sent.clear();
     q.enqueue(Kind::Water, 20, s, 0);
     q.tick(0, s, send);
     ack(Kind::Water, 20);
-    q.enqueue(Kind::Random, 0, s, 100);
+    check(!q.enqueue(Kind::Random, 0, s, 100),
+        "random generation waits for the current settings batch to finish");
     q.tick(500, s, send);
     check(q.phase() == Phase::Map && !q.randomMapPending(),
-        "queued random cannot add feedback to an earlier reload");
+        "settings reload cannot add random completion feedback");
     auto wetter = s;
     wetter.water = 20;
     q.received(wetter);
+    q.enqueue(Kind::Random, 0, wetter, 600);
     q.tick(1000, wetter, send);
     check(q.randomMapPending(), "feedback belongs to the active random request");
     q.cancel();
