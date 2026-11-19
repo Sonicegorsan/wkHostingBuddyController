@@ -16,6 +16,40 @@ int main()
             std::printf("FAIL %s\n", s);
         }
     };
+    {
+        Bytes lobby{};
+        // Received lobby values from the post-round Full Wormage reproduction.
+        constexpr unsigned delays[]{162, 166, 170, 174, 178, 182, 186};
+        for (auto offset : delays)
+            lobby[offset + 1] = 2;
+        lobby[189] = lobby[191] = 2;
+        auto match = lobby;
+        for (auto offset : delays)
+        {
+            match[offset] = 1;
+            match[offset + 1] = 1;
+        }
+        match[189] = 3;
+        match[191] = 1;
+        RoundBaseline baseline;
+        baseline.entering(lobby);
+        baseline.reset(true);
+        baseline.entering(match);
+        auto sent = baseline.forSend(match);
+        auto received = lobby;
+        received[3] = 1; // !showtime on is the first changed import field.
+        unsigned unrelated = 0;
+        for (unsigned i = 0; i < received.size(); ++i)
+            if (i != 3 && sent[i] != received[i])
+                ++unrelated;
+        check(sent != match && !unrelated,
+            "match preparation cannot make the first server reply look like an external scheme change");
+        received[22] = 45;
+        check(sent[22] != received[22], "genuine unrelated turn-time changes remain detectable");
+        baseline.reset();
+        check(baseline.forSend(received) == received,
+            "server updates or disconnects discard the retained round baseline");
+    }
     check(SchemePath::relative("Beginner.wsc").has_value() &&
               SchemePath::relative("Folder/Beginner.WSC") == "Folder\\Beginner.WSC",
         "native source-root file/subdirectory choices");

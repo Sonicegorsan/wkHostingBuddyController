@@ -669,6 +669,9 @@ namespace
             controlsBound = false;
             Config::log("owned extended menu constructed object=%p", result);
         }
+        // The first category render can run inside originalCtor, before ownership
+        // is recorded. Schedule binding here too if another frontend bypasses init.
+        scheduleBindings(result);
         return result;
     }
 

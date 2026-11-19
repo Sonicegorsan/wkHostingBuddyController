@@ -1,5 +1,5 @@
 // Real Win32 regression: a frontend replaces OnInitDialog and does not call
-// HBC's initializer. Its native category render must still schedule binding.
+// HBC's initializer. Binding must survive category rendering inside construction.
 #include "../src/Extended.cpp"
 #include <vector>
 #include <cstdio>
@@ -21,6 +21,12 @@ namespace Fixture
     void __fastcall category(void*, void*)
     {
         ++categories;
+    }
+
+    BYTE* __stdcall construct(BYTE* object, void*)
+    {
+        categoryHook(object, nullptr);
+        return object;
     }
 
     void pump()
@@ -150,12 +156,20 @@ int main()
         const uint32_t value = s.minimum > 0 ? static_cast<uint32_t>(s.minimum) : 0;
         memcpy(Fixture::scheme.data() + s.offset, &value, s.width);
     }
-    // The frontend bypasses initHook; category rendering must still bind HBC.
-    categoryHook(menu, nullptr);
+    // Native construction renders the first page before ctorHook records ownership.
+    // The frontend then bypasses initHook; no further category change is required.
+    menu = layoutMenu = nullptr;
+    originalCtor = Fixture::construct;
+    ctorHook(object.data(), nullptr);
     check(!controlsBound, "binding is deferred until native initialization returns");
     Fixture::pump();
     check(controlsBound && Fixture::categories == 1,
-        "native category path recovers bypassed initialization");
+        "first page binds despite category rendering before ownership is recorded");
+    if (!controlsBound)
+    {
+        DestroyWindow(root);
+        return failures;
+    }
     unsigned hooked = 0;
     for (size_t i = 0; i < specs.size(); ++i)
     {

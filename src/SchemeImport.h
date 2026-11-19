@@ -14,6 +14,31 @@ namespace SchemeImport
     constexpr size_t payloadSize = 402;
     using Bytes = std::array<uint8_t, payloadSize>;
 
+    // Match setup rewrites team-weapon delay/crate fields in the shared buffer.
+    // Retain the lobby state until a server settings packet replaces it.
+    class RoundBaseline
+    {
+        std::optional<Bytes> lobby;
+
+      public:
+        void entering(const Bytes& current)
+        {
+            if (!lobby)
+                lobby = current;
+        }
+
+        Bytes forSend(const Bytes& current) const
+        {
+            return lobby.value_or(current);
+        }
+
+        void reset(bool continuingRound = false)
+        {
+            if (!continuingRound)
+                lobby.reset();
+        }
+    };
+
     struct Parsed
     {
         Bytes bytes{};

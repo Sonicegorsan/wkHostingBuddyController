@@ -119,6 +119,7 @@ namespace
     bool finishedPending = false;
     ULONGLONG finishedSince = 0;
     SchemeImport::Bytes sentScheme{};
+    SchemeImport::RoundBaseline roundScheme;
     bool hasSentScheme = false;
     Ownership::Gate ownership;
     Ownership::Gate roundOwnership;
@@ -283,6 +284,7 @@ namespace
         leaving = false;
         mode = Mode::Off;
         queue.reset();
+        roundScheme.reset(keepRound);
         if (hide && dialog && IsWindow(dialog) && GetCurrentThreadId() == uiThread)
             ShowWindow(dialog, SW_HIDE);
         finishedPending = false;
@@ -1031,6 +1033,9 @@ namespace
         {
             roundOwnership = ownership;
             roundSuppressed = autoSuppressed;
+            SchemeImport::Bytes currentScheme{};
+            memcpy(currentScheme.data(), Hooks::address(SchemeImport::base), currentScheme.size());
+            roundScheme.entering(currentScheme);
         }
         queue.cancel();
         Schemes::event(CommandQueue::Event::Cancelled, {});
@@ -1077,6 +1082,7 @@ namespace
         if (event == CommandQueue::Event::Sent && r.domain == CommandQueue::Domain::Scheme)
         {
             memcpy(sentScheme.data(), Hooks::address(SchemeImport::base), sentScheme.size());
+            sentScheme = roundScheme.forSend(sentScheme);
             hasSentScheme = true;
         }
         if (event != CommandQueue::Event::Skipped)
@@ -1303,6 +1309,8 @@ namespace
         }
         const bool pendingTeam =
             queue.active() && queue.active()->domain == CommandQueue::Domain::Team;
+        if (settingsUpdate)
+            roundScheme.reset();
         if (pendingTeam && (type == 0x1a || type == 0x10 || type == 0x19))
         {
             queue.invalidate(CommandQueue::Domain::Team);
