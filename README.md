@@ -1,8 +1,14 @@
 # wkHostingBuddyController
 
-WormKit module written by Codex that brings the usual lobby controls to
-HostingBuddy games in Worms Armageddon 3.8.1. Supports game settings, weapons, extended
-options, team editing, map generation and local scheme imports.
+WormKit module written by Codex that brings the usual lobby controls
+to HostingBuddy games in Worms Armageddon 3.8.1.
+
+Change game settings, weapons, teams and maps, or import a local scheme.
+HBC translates your actions into HostingBuddy chat commands.
+
+[Download](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/latest) · [Watch the demo](https://youtu.be/0Row6P3vA8w)
+
+[![Watch the wkHBC demonstration](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.1/wkHBC-preview.png)](https://youtu.be/0Row6P3vA8w)
 
 Place the DLL next to `WA.exe`, with WormKit module loading enabled.
 
@@ -61,6 +67,15 @@ release with the ZIP attached.
 Code style: `.clang-format`.
 For CMake, install `gersemi` with pipx and run
 `gersemi -i --definitions CMakeLists.txt -- CMakeLists.txt`.
+
+## Thanks
+
+Thanks to everyone who tested the module, reported bugs and helped
+compare its behaviour with the original game.
+
+## Development history
+
+[Development builds and notes](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.1/wkHostingBuddyController-development-history.7z) · [Screenshots from development](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.1/wkHostingBuddyController-development-screenshots.zip).
 
 Licensed under [WTFPL](LICENSE).
 
