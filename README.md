@@ -8,7 +8,7 @@ HBC translates your actions into HostingBuddy chat commands.
 
 [Download](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/latest) · [Watch the demo](https://youtu.be/0Row6P3vA8w)
 
-[![Watch the wkHBC demonstration](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.1/wkHBC-preview.png)](https://youtu.be/0Row6P3vA8w)
+[![Watch the wkHBC demonstration](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.2/wkHBC-preview.png)](https://youtu.be/0Row6P3vA8w)
 
 Place the DLL next to `WA.exe`, with WormKit module loading enabled.
 
@@ -72,10 +72,6 @@ For CMake, install `gersemi` with pipx and run
 
 Thanks to everyone who tested the module, reported bugs and helped
 compare its behaviour with the original game.
-
-## Development history
-
-[Development builds and notes](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.1/wkHostingBuddyController-development-history.7z) · [Screenshots from development](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.1/wkHostingBuddyController-development-screenshots.zip).
 
 Licensed under [WTFPL](LICENSE).
 

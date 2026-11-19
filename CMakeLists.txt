@@ -32,7 +32,7 @@ else()
         REQUIRED
     )
 endif()
-project(wkHostingBuddyController VERSION 0.1.1 LANGUAGES C CXX)
+project(wkHostingBuddyController VERSION 0.1.2 LANGUAGES C CXX)
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(
         FATAL_ERROR
