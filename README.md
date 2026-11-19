@@ -8,7 +8,7 @@ HBC translates your actions into HostingBuddy chat commands.
 
 [Download](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/latest) · [Watch the demo](https://youtu.be/0Row6P3vA8w)
 
-[![Watch the wkHBC demonstration](https://github.com/Sonicegorsan/wkHostingBuddyController/releases/download/v0.1.2/wkHBC-preview.png)](https://youtu.be/0Row6P3vA8w)
+[![Watch the wkHBC demonstration](https://i.ytimg.com/vi/0Row6P3vA8w/maxresdefault.jpg)](https://youtu.be/0Row6P3vA8w)
 
 Place the DLL next to `WA.exe`, with WormKit module loading enabled.
 
