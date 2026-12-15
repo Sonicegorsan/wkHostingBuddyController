@@ -7,6 +7,13 @@ namespace Fixture
 {
     unsigned failures = 0, allocated = 0;
     int hintCache = 0;
+    BYTE* lastGeometry = nullptr;
+
+    void __thiscall geometry(BYTE* graphics)
+    {
+        lastGeometry = graphics;
+    }
+
     bool failCreate = false, failBind = false, failAfterWindow = false;
     WNDPROC buttonProc = nullptr;
     std::map<HWND, unsigned> labels;
@@ -91,6 +98,8 @@ namespace Hooks
             return reinterpret_cast<BYTE*>(&Fixture::label);
         if (rva == 0xce100)
             return reinterpret_cast<BYTE*>(&Fixture::destroy);
+        if (rva == 0xc750)
+            return reinterpret_cast<BYTE*>(&Fixture::geometry);
         if (rva == 0x48e474)
             return reinterpret_cast<BYTE*>(&Fixture::hintCache);
         return reinterpret_cast<BYTE*>(0x400000 + rva);
@@ -199,15 +208,21 @@ int main()
     check(!Fixture::allocated && !AgainButton::hasStart(), "lobby teardown frees native controls");
 
     f<void*>(object.data(), 0) = Hooks::address(0x25c238);
+    auto back = object.data() + 0x3aa8c;
+    f<HWND>(back, 0x20) = exit;
+    f<BYTE*>(back, 0x5c) = back;
     check(AgainButton::create(object.data()) && AgainButton::hasStart(),
         "round-end creates Next Round alongside New Match");
     AgainButton::place(true, true);
+    check(Fixture::lastGeometry == back + 0x54, "round-end layout updates native Back geometry");
+    Fixture::lastGeometry = nullptr;
     AgainButton::placeStart(true, false, false);
     check(Fixture::labels[startButton.handle()] == 0x409 &&
               Fixture::labels[button.handle()] == 0x40c && !IsWindowEnabled(startButton.handle()) &&
               IsWindowEnabled(button.handle()),
         "Next Round can wait for synchronization while New Match remains available");
     AgainButton::destroy();
+    check(Fixture::lastGeometry == back + 0x54, "round teardown restores native Back geometry");
     restored = Fixture::rectangle(exit);
     check(!Fixture::allocated && EqualRect(&restored, &originalExit),
         "round teardown restores native layout and frees both buttons");

@@ -1,4 +1,5 @@
 #pragma once
+#include "CommandPacing.h"
 #include "MapPolicy.h"
 #include <deque>
 #include <vector>
@@ -78,7 +79,7 @@ namespace MapQueue
     class Queue
     {
       public:
-        static constexpr uint64_t interval = 500, quiet = 300, timeout = 15000;
+        static constexpr uint64_t quiet = 300, timeout = 15000;
         using Send = std::function<bool(const std::string&)>;
 
         bool enqueue(Kind kind, int value, const State& confirmed, uint64_t now,
@@ -206,8 +207,8 @@ namespace MapQueue
         void reset()
         {
             clear();
-            hasSent_ = false;
-            lastSent_ = lastInput_ = sentAt_ = 0;
+            pacing_ = {};
+            lastInput_ = sentAt_ = 0;
             command_.clear();
         }
 
@@ -236,9 +237,7 @@ namespace MapQueue
                 }
                 return Event::None;
             }
-            if (transportBusy)
-                return Event::None;
-            if (hasSent_ && (now < lastSent_ || now - lastSent_ < interval))
+            if (transportBusy || !pacing_.ready(now))
                 return Event::None;
             if (phase_ == Phase::SeedQueued)
                 return transmit(
@@ -479,8 +478,8 @@ namespace MapQueue
             phase_ = phase;
             announced_ = false;
             transferReceived_.reset();
-            sentAt_ = lastSent_ = now;
-            hasSent_ = true;
+            sentAt_ = now;
+            pacing_.sent(now);
             if (!send(command))
             {
                 fail();
@@ -525,9 +524,10 @@ namespace MapQueue
         std::optional<unsigned> placementSeed_;
         std::optional<unsigned> transferReceived_;
         Phase phase_ = Phase::Idle;
-        uint64_t lastSent_ = 0, lastInput_ = 0, sentAt_ = 0;
+        CommandPacing pacing_;
+        uint64_t lastInput_ = 0, sentAt_ = 0;
         unsigned cleanup_ = 0, cleanupAfterMap_ = 0, clearing_ = 0;
-        bool hasSent_ = false, draining_ = false, announced_ = false;
+        bool draining_ = false, announced_ = false;
         std::string command_;
     };
 }

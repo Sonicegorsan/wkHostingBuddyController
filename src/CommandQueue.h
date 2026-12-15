@@ -1,4 +1,5 @@
 #pragma once
+#include "CommandPacing.h"
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -64,7 +65,7 @@ namespace CommandQueue
         using Send = std::function<bool(const Request&)>;
         using Notify = std::function<void(Event, const Request&)>;
         static constexpr unsigned capacity = 512;
-        static constexpr uint64_t timeout = 8000, minimumInterval = 500;
+        static constexpr uint64_t timeout = 8000;
 
         bool enqueue(Request request)
         {
@@ -126,8 +127,8 @@ namespace CommandQueue
             failed_ = false;
             draining_ = false;
             finished_ = true;
-            sentAt_ = lastSent_ = 0;
-            hasSent_ = false;
+            sentAt_ = 0;
+            pacing_ = {};
         }
 
         void reject(const Notify& notify)
@@ -201,9 +202,7 @@ namespace CommandQueue
                 }
                 return;
             }
-            if (failed_ || transportBusy)
-                return;
-            if (hasSent_ && (now < lastSent_ || now - lastSent_ < minimumInterval))
+            if (failed_ || transportBusy || !pacing_.ready(now))
                 return;
             while (!waiting_.empty())
             {
@@ -216,8 +215,8 @@ namespace CommandQueue
                     continue;
                 }
                 active_ = request;
-                sentAt_ = lastSent_ = now;
-                hasSent_ = true;
+                sentAt_ = now;
+                pacing_.sent(now);
                 if (!send(request))
                 {
                     active_.reset();
@@ -305,7 +304,8 @@ namespace CommandQueue
 
         std::deque<Request> waiting_;
         std::optional<Request> active_;
-        uint64_t sentAt_ = 0, lastSent_ = 0;
-        bool hasSent_ = false, failed_ = false, draining_ = false, finished_ = true;
+        CommandPacing pacing_;
+        uint64_t sentAt_ = 0;
+        bool failed_ = false, draining_ = false, finished_ = true;
     };
 }

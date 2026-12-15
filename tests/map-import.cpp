@@ -1,5 +1,4 @@
-#include "CommandQueue.h"
-#include "MapQueue.h"
+#include "LobbyDispatch.h"
 #include "Settings.h"
 #include <cstdio>
 #include <vector>
@@ -19,36 +18,43 @@ int main()
     {
         CommandQueue::Queue settings;
         MapQueue::Queue map;
+        LobbyDispatch transport;
         State received;
         received.kind = 3;
         received.height = sample ? 696 : 5000;
         uint32_t turnTime = 25;
         std::vector<std::string> wire;
-        auto send = [&](const std::string& command) {
+        auto send = [&](uint64_t now, const std::string& command) {
+            transport.chat.sent(now);
             wire.push_back(command);
             return true;
+        };
+        auto advance = [&](uint64_t now) {
+            return map.tick(
+                now, received, [&](const auto& command) { return send(now, command); },
+                !transport.mapReady(now, settings, false));
         };
         auto read = [&](const auto&) { return turnTime; };
         auto notify = [](auto, const auto&) {};
         auto dispatch = [&](uint64_t now) {
             settings.tick(
-                now, read, [&](const auto& r) { return send(r.command); }, notify,
-                map.blocksCommands());
+                now, read, [&](const auto& r) { return send(now, r.command); }, notify,
+                !transport.settingsReady(now, map, false));
         };
         if (sample)
         {
             map.enqueue(Kind::Style, 0, received, 0, 0x483ade79u);
-            map.tick(0, received, send);
+            advance(0);
             map.chat("SYS::ALL:" + request(Kind::Style, 0, received)->ack);
-            map.tick(500, received, send);
+            advance(500);
             map.chat(
                 "SYS::ALL:The land seed will be set to 0x483ADE79 for the next random map generated.");
-            map.tick(1000, received, send);
+            advance(1000);
         }
         else
         {
             map.enqueue(Kind::Random, 0, received, 1000);
-            map.tick(1000, received, send);
+            advance(1000);
         }
         const auto mapCommands = wire.size();
         auto choose = [&](int value) {
@@ -56,6 +62,7 @@ int main()
                 0x1000, static_cast<unsigned char>(value)});
         };
         choose(30);
+        check(!transport.rosterReady(1500, settings, map), "map reply precedes roster actions");
         dispatch(1200);
         check(wire.size() == mapCommands && settings.requested(0x1000, 1) == 30,
             "setting waits for the map command reply");
@@ -63,6 +70,12 @@ int main()
         if (sample)
             check(map.received(received) == MapQueue::Event::None && map.busy(),
                 "WMDB PNG cannot confirm a requested generated sample");
+        dispatch(1499);
+        check(wire.size() == mapCommands, "announcement does not bypass shared chat pacing");
+        check(transport.rosterReady(1500, settings, map) &&
+                  !transport.settingsReady(1500, map, true) &&
+                  !transport.mapReady(1500, settings, true),
+            "roster actions have priority while a map awaits acceptance");
         dispatch(1500);
         check(wire.size() == mapCommands + 1 && wire.back() == "!turntime 30" && settings.active(),
             "setting sends despite an unaccepted or mismatched PNG");
@@ -82,16 +95,16 @@ int main()
             "server-confirmed infinity is independent of map confirmation");
         if (sample)
         {
-            check(map.tick(16000, received, send) == MapQueue::Event::Timeout && turnTime == 255,
+            check(advance(16000) == MapQueue::Event::Timeout && turnTime == 255,
                 "sample mismatch timeout does not roll back confirmed turn time");
-            map.tick(16500, received, send);
+            advance(16500);
             check(wire.back() == "!seed land default", "failed sample releases its seed override");
         }
         else
         {
             map.transferProgress(3000, ~0u, true);
             map.transferProgress(20000, ~0u, true);
-            check(map.tick(20000, received, send) == MapQueue::Event::None && map.busy(),
+            check(advance(20000) == MapQueue::Event::None && map.busy(),
                 "local map acceptance can outlast the command deadline");
             check(map.received(received) == MapQueue::Event::Confirmed && turnTime == 255,
                 "accepting the map does not restore the previous turn time");
@@ -105,8 +118,7 @@ int main()
         received.kind = 2;
         received.water = 10;
         uint32_t first = 0, second = 0;
-        uint64_t wireAt = 0;
-        bool wireUsed = false;
+        LobbyDispatch transport;
         std::vector<std::string> wire;
         const CommandQueue::Request a{"turn time", "!turntime 15", 0x1000, 15},
             b{"round time", "!roundtime 20", 0x1001, 20};
@@ -114,17 +126,15 @@ int main()
         auto read = [&](const auto& r) { return r.address == a.address ? first : second; };
         auto notify = [](auto, const auto&) {};
         auto tick = [&](uint64_t now) {
-            auto ready = [&]() { return !wireUsed || now - wireAt >= 500; };
             auto send = [&](const std::string& c) {
                 wire.push_back(c);
-                wireAt = now;
-                wireUsed = true;
+                transport.chat.sent(now);
                 return true;
             };
             scheme.tick(
                 now, read, [&](const auto& r) { return send(r.command); }, notify,
-                map.blocksCommands() || !ready());
-            map.tick(now, received, send, scheme.active().has_value() || !ready());
+                !transport.settingsReady(now, map, false));
+            map.tick(now, received, send, !transport.mapReady(now, scheme, false));
         };
         tick(0);
         check(wire.size() == 1 && wire.front() == a.command, "import starts with one setting");

@@ -239,7 +239,6 @@ int main()
     check(confirmations == before && sends == 1,
         "outstanding !again suppresses repeated confirmation");
     pending.reset();
-    lastSent = 0;
     sends = confirmations = 0;
     consent = false;
     Roster::refresh();
@@ -259,7 +258,6 @@ int main()
     check(
         sends == 1 && !enabled, "map started during confirmation also drains before deferred send");
     pending.reset();
-    lastSent = 0;
     sends = 0;
     busyInConfirmation = false;
     map.enqueue(MapPolicy::Kind::Water, 20, accepted, 0);
@@ -284,7 +282,6 @@ int main()
     check(sends == 1 && wire == "!again",
         "idle New Match still sends immediately after confirmation");
     pending.reset();
-    lastSent = 0;
     sends = 0;
     map.enqueue(MapPolicy::Kind::Water, 20, accepted, 0);
     click();
@@ -313,22 +310,22 @@ int main()
         return Roster::command(
             MAKEWPARAM(AgainButton::startId, BN_CLICKED), reinterpret_cast<LPARAM>(start));
     };
-    lastSent = 0;
     playerData[0x75] = 0;
     check(startClick() && sends == 0, "native Next Round waits for round synchronization");
     playerData[0x75] = 1;
+    transportReady = false;
+    check(startClick() && sends == 0, "Next Round respects the shared chat interval");
+    transportReady = true;
     check(startClick() && sends == 1 && wire == "!start",
         "native Next Round uses the shared confirmed start path");
     startClick();
     check(sends == 1, "native Start does not resend while its acknowledgement is outstanding");
     playerData[0x76] = 1;
     Roster::received();
-    lastSent = 0;
     check(startClick() && sends == 2 && wire == "!stop",
         "armed native Start cancels instead of force-readying players with a second !start");
     playerData[0x76] = 0;
     Roster::received();
-    lastSent = 0;
     sends = 0;
     DestroyWindow(start);
     start = nullptr;

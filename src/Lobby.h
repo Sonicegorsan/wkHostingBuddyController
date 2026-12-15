@@ -25,6 +25,7 @@ namespace Lobby
     bool mapDispatchReady();
     void prioritizeRoster();
     bool schemeSettled();
+    const BYTE* confirmedScheme();
     uint32_t confirmedRaw(DWORD rva, unsigned width = 1);
     uint32_t requestedRaw(DWORD rva, unsigned width = 1);
     uint32_t displayRaw(DWORD rva, unsigned width = 1);

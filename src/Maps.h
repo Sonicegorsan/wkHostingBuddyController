@@ -2,6 +2,11 @@
 #include <windows.h>
 #include <string_view>
 
+namespace MapQueue
+{
+    class Queue;
+}
+
 namespace Maps
 {
     void install();
@@ -9,8 +14,7 @@ namespace Maps
     void disable();
     void reset();
     bool busy();
-    bool blocksCommands();
-    bool awaitingReply();
+    const MapQueue::Queue& commands();
     void chat(std::string_view envelope);
     void intrinsicReceived();
     void cancel();

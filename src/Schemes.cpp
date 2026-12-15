@@ -36,12 +36,12 @@ namespace
     std::vector<CommandQueue::Request> refused;
     bool importing = false;
     unsigned completed = 0, total = 0;
-    uint64_t serial = 0, importGeneration = 0;
+    uint64_t importGeneration = 0;
 
-    SchemeImport::Bytes snapshot()
+    SchemeImport::Bytes snapshot(const BYTE* source = Lobby::confirmedScheme())
     {
         SchemeImport::Bytes b{};
-        memcpy(b.data(), Hooks::address(SchemeImport::base), b.size());
+        memcpy(b.data(), source, b.size());
         return b;
     }
 
@@ -316,7 +316,7 @@ namespace
             std::array<BYTE, 0x4cc> isolated{};
             auto local = isolated.data();
             auto ctor = Hooks::address(0xd3830);
-            const auto before = snapshot();
+            const auto before = snapshot(Hooks::address(SchemeImport::base));
             __asm__ volatile("call *%[fn]"
                 : "+S"(local)
                 : [fn] "r"(ctor)
@@ -327,7 +327,7 @@ namespace
             memcpy(bytes.data(), isolated.data() + 0x14, bytes.size());
             using StringDestroy = void(__thiscall*)(BYTE*);
             reinterpret_cast<StringDestroy>(Hooks::address(0x1510))(isolated.data() + 0xc);
-            if (snapshot() != before)
+            if (snapshot(Hooks::address(SchemeImport::base)) != before)
             {
                 Config::log("isolated preset unexpectedly changed received state; import refused");
                 return;
@@ -462,14 +462,16 @@ namespace
     {
         if (!Lobby::menuAllowed() || (nativePicker && !nativeSettingsVisible()))
             return false;
-        auto plan = SchemeImport::diff(bytes, snapshot());
+        const auto confirmed = snapshot();
+        auto plan = SchemeImport::diff(bytes, confirmed);
         // Retain equal fields too: an older in-flight import can still change them.
-        auto all = SchemeImport::diff(bytes, snapshot(), true);
-        importGeneration = ++serial;
+        auto all = SchemeImport::diff(bytes, confirmed, true);
+        const auto nextGeneration = importGeneration + 1;
         for (auto& request : all.changes)
-            request.generation = importGeneration;
+            request.generation = nextGeneration;
         if (!Lobby::replaceCommands(all.changes))
             return false;
+        importGeneration = nextGeneration;
         target = bytes;
         selectedFile = name;
         refused.clear();

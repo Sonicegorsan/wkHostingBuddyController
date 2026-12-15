@@ -33,21 +33,27 @@ int main()
         match[191] = 1;
         RoundBaseline baseline;
         baseline.entering(lobby);
-        baseline.reset(true);
         baseline.entering(match);
-        auto sent = baseline.forSend(match);
+        Bytes sent{};
+        memcpy(sent.data(), baseline.confirmed(match.data()), sent.size());
         auto received = lobby;
         received[3] = 1; // !showtime on is the first changed import field.
-        unsigned unrelated = 0;
-        for (unsigned i = 0; i < received.size(); ++i)
-            if (i != 3 && sent[i] != received[i])
-                ++unrelated;
-        check(sent != match && !unrelated,
+        const CommandQueue::Request showtime{"showtime", "!showtime on", base + 3, 1};
+        check(sent != match && !changedOutside(sent, received.data(), showtime),
             "match preparation cannot make the first server reply look like an external scheme change");
         received[22] = 45;
-        check(sent[22] != received[22], "genuine unrelated turn-time changes remain detectable");
+        check(changedOutside(sent, received.data(), showtime),
+            "genuine unrelated turn-time changes remain detectable");
+        received = lobby;
+        received[303] = 1;
+        const CommandQueue::Request wide{"extended", "", base + 300, 0, 4};
+        check(!changedOutside(sent, received.data(), wide),
+            "ignore all four bytes of a pending field");
+        received[304] = 1;
+        check(changedOutside(sent, received.data(), wide),
+            "check the first byte past a pending field");
         baseline.reset();
-        check(baseline.forSend(received) == received,
+        check(baseline.confirmed(received.data()) == received.data(),
             "server updates or disconnects discard the retained round baseline");
     }
     check(SchemePath::relative("Beginner.wsc").has_value() &&

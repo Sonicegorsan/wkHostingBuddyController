@@ -1,4 +1,5 @@
 #include "Lobby.h"
+#include "LobbyDispatch.h"
 #include "Maps.h"
 #include "Hooks.h"
 #include "Config.h"
@@ -94,14 +95,7 @@ namespace
     HWND dialog = nullptr;
     DWORD uiThread = 0;
     CommandQueue::Queue queue;
-    uint64_t transportSentAt = 0;
-    bool transportSent = false;
-
-    bool transportReady()
-    {
-        const auto now = GetTickCount64();
-        return !transportSent || (now >= transportSentAt && now - transportSentAt >= 500);
-    }
+    LobbyDispatch transport;
 
     bool presenting = false, dispatching = false, presentationDirty = false;
     bool tearingDown = false;
@@ -276,6 +270,13 @@ namespace
         }
     }
 
+    void discardRound()
+    {
+        roundScheme.reset();
+        roundOwnership.reset();
+        roundTicket = false;
+    }
+
     void reset(bool restore = true, bool keepRound = false, bool hide = false)
     {
         TeardownGuard guard(tearingDown);
@@ -284,16 +285,12 @@ namespace
         leaving = false;
         mode = Mode::Off;
         queue.reset();
-        roundScheme.reset(keepRound);
+        if (!keepRound)
+            discardRound();
         if (hide && dialog && IsWindow(dialog) && GetCurrentThreadId() == uiThread)
             ShowWindow(dialog, SW_HIDE);
         finishedPending = false;
         finishedSince = 0;
-        if (!keepRound)
-        {
-            roundOwnership.reset();
-            roundTicket = false;
-        }
         Schemes::event(CommandQueue::Event::Cancelled, {});
         Schemes::disable(hide);
         hasSentScheme = false;
@@ -435,8 +432,7 @@ namespace
                 queue.reset();
                 stop();
                 ownership.invalidate();
-                roundOwnership.reset();
-                roundTicket = false;
+                discardRound();
                 Config::log("permission invalidated; native control restored without hiding lobby");
             }
             return false;
@@ -521,8 +517,7 @@ namespace
             }
             else
             {
-                roundOwnership.reset();
-                roundTicket = false;
+                discardRound();
                 returningEntry = false;
             }
         }
@@ -555,8 +550,7 @@ namespace
         }
         else
         {
-            roundOwnership.reset();
-            roundTicket = false;
+            discardRound();
             entering = nullptr;
         }
         return result;
@@ -582,8 +576,7 @@ namespace
         }
         else
         {
-            roundOwnership.reset();
-            roundTicket = false;
+            discardRound();
             entering = nullptr;
         }
         return result;
@@ -757,8 +750,7 @@ namespace
         if (vtable[0x168 / 4] != Hooks::address(0xaa8d0))
             return false;
         Config::log("native send command=%s", command.c_str());
-        transportSentAt = GetTickCount64();
-        transportSent = true;
+        transport.chat.sent(GetTickCount64());
         {
             PerformanceSpan elapsed("native chat send");
             reinterpret_cast<Send>(vtable[0x168 / 4])(screen, &text);
@@ -1044,10 +1036,7 @@ namespace
         const int result = (end ? originalEndGo : originalGo)(object, edx);
         InterlockedDecrement(&gameRunning);
         if (field<DWORD>(Hooks::address(0x457af4), 0) != 3)
-        {
-            roundOwnership.reset();
-            roundTicket = false;
-        }
+            discardRound();
         Config::log("native game returned connection=%u retained_creator=%d",
             field<DWORD>(Hooks::address(0x457af4), 0), roundTicket);
         // Some games return to the same dialog instead of constructing another.
@@ -1081,8 +1070,7 @@ namespace
         presentationDirty = true;
         if (event == CommandQueue::Event::Sent && r.domain == CommandQueue::Domain::Scheme)
         {
-            memcpy(sentScheme.data(), Hooks::address(SchemeImport::base), sentScheme.size());
-            sentScheme = roundScheme.forSend(sentScheme);
+            memcpy(sentScheme.data(), Lobby::confirmedScheme(), sentScheme.size());
             hasSentScheme = true;
         }
         if (event != CommandQueue::Event::Skipped)
@@ -1185,9 +1173,10 @@ namespace
             dispatching = false;
             return;
         }
+        const auto now = GetTickCount64();
         queue.tick(
-            GetTickCount64(), queueRead, [](const auto& r) { return send(r.command); }, queueEvent,
-            Maps::blocksCommands() || Roster::busy() || !transportReady());
+            now, queueRead, [](const auto& r) { return send(r.command); }, queueEvent,
+            !transport.settingsReady(now, Maps::commands(), Roster::busy()));
         if (presentationDirty)
             refreshPresentation();
         dispatching = false;
@@ -1218,6 +1207,9 @@ namespace
         auto client = static_cast<BYTE*>(object);
         if (!isClient(client) && !isEnd(client))
             return result;
+        // A settings packet replaces the round snapshot before binding or acknowledging edits.
+        if (settingsUpdate && (object == screen || object == entering))
+            roundScheme.reset();
         const auto current = session(client);
         // Initial roster was consumed by CConnectDialog before this object existed.
         // The constructor marks entry; bind only after a real HWND is available.
@@ -1234,7 +1226,10 @@ namespace
                     autoSuppressed = roundSuppressed;
                 }
                 else
+                {
+                    roundScheme.reset();
                     ownership.start(*current, since);
+                }
                 roundTicket = false;
                 returningEntry = false;
                 roundOwnership.reset();
@@ -1254,8 +1249,7 @@ namespace
             if (mode != Mode::Off)
                 stop();
             ownership.invalidate();
-            roundOwnership.reset();
-            roundTicket = false;
+            discardRound();
             if (type == 0)
                 Config::log("incoming chat ignored: no matching entry context valid=%d size=%u",
                     current.has_value(), size);
@@ -1269,8 +1263,7 @@ namespace
             {
                 queue.reset();
                 stop();
-                roundOwnership.reset();
-                roundTicket = false;
+                discardRound();
             }
             else if (Config::autoEnable && Config::allowLive && !autoSuppressed)
                 begin(client, Mode::Live);
@@ -1309,8 +1302,6 @@ namespace
         }
         const bool pendingTeam =
             queue.active() && queue.active()->domain == CommandQueue::Domain::Team;
-        if (settingsUpdate)
-            roundScheme.reset();
         if (pendingTeam && (type == 0x1a || type == 0x10 || type == 0x19))
         {
             queue.invalidate(CommandQueue::Domain::Team);
@@ -1320,28 +1311,13 @@ namespace
         {
             if (settingsUpdate && Schemes::importing() && hasSentScheme && queue.active())
             {
-                const auto request = *queue.active();
-                if (request.domain == CommandQueue::Domain::Scheme)
+                const auto& request = *queue.active();
+                if (request.domain == CommandQueue::Domain::Scheme &&
+                    SchemeImport::changedOutside(sentScheme, Lobby::confirmedScheme(), request))
                 {
-                    bool unrelated = false;
-                    for (unsigned i = 0; i < sentScheme.size(); ++i)
-                    {
-                        const auto address = SchemeImport::base + i;
-                        if (address >= request.address && address < request.address + request.width)
-                            continue;
-                        if (SchemeImport::normalize(address, sentScheme[i]) !=
-                            SchemeImport::normalize(address, *Hooks::address(address)))
-                        {
-                            unrelated = true;
-                            break;
-                        }
-                    }
-                    if (unrelated)
-                    {
-                        queue.cancel(queueEvent);
-                        local(
-                            "HBC: scheme changed outside the pending import field; import stopped for review.");
-                    }
+                    queue.cancel(queueEvent);
+                    local(
+                        "HBC: scheme changed outside the pending import field; import stopped for review.");
                 }
             }
             if (settingsUpdate)
@@ -1409,12 +1385,12 @@ bool Lobby::mapSend(const std::string& command)
 
 bool Lobby::priorityReady()
 {
-    return menuAllowed() && !queue.active() && !Maps::awaitingReply() && transportReady();
+    return menuAllowed() && transport.rosterReady(GetTickCount64(), queue, Maps::commands());
 }
 
 bool Lobby::mapDispatchReady()
 {
-    return menuAllowed() && !Roster::busy() && !queue.active() && transportReady();
+    return menuAllowed() && transport.mapReady(GetTickCount64(), queue, Roster::busy());
 }
 
 void Lobby::prioritizeRoster()
@@ -1489,11 +1465,21 @@ void Lobby::menuPump()
     }
 }
 
+const BYTE* Lobby::confirmedScheme()
+{
+    return roundScheme.confirmed(Hooks::address(SchemeImport::base));
+}
+
 uint32_t Lobby::confirmedRaw(DWORD rva, unsigned width)
 {
     uint32_t result = 0;
     if (width == 1 || width == 2 || width == 4)
+    {
+        const auto offset = rva - SchemeImport::base;
+        if (offset < SchemeImport::payloadSize)
+            return SchemeImport::read(confirmedScheme(), offset, width);
         memcpy(&result, Hooks::address(rva), width);
+    }
     return result;
 }
 

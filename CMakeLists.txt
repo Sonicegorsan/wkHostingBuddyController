@@ -32,7 +32,7 @@ else()
         REQUIRED
     )
 endif()
-project(wkHostingBuddyController VERSION 0.1.2 LANGUAGES C CXX)
+project(wkHostingBuddyController VERSION 0.1.3 LANGUAGES C CXX)
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(
         FATAL_ERROR
@@ -241,6 +241,25 @@ if(BUILD_TESTING)
     add_test(
         NAME scheme_versions_normalization_and_sequential_diff
         COMMAND hbc-schemes
+    )
+
+    hbc_test(
+        scheme-session
+        src/FrontendMetrics.cpp
+        src/HostSchemeLayout.cpp
+        src/Config.cpp
+    )
+    target_include_directories(
+        hbc-scheme-session
+        PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    )
+    target_link_libraries(
+        hbc-scheme-session
+        PRIVATE comctl32 gdi32 advapi32 version
+    )
+    add_test(
+        NAME scheme_import_round_return_and_replacement
+        COMMAND hbc-scheme-session
     )
 
     hbc_test(maps)

@@ -2042,14 +2042,9 @@ bool Maps::busy()
     return transaction.busy();
 }
 
-bool Maps::awaitingReply()
+const MapQueue::Queue& Maps::commands()
 {
-    return transaction.awaitingReply();
-}
-
-bool Maps::blocksCommands()
-{
-    return transaction.blocksCommands();
+    return transaction;
 }
 
 void Maps::chat(std::string_view envelope)

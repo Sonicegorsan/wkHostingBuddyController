@@ -22,7 +22,7 @@ namespace
     std::optional<RosterPolicy::Action> waitingKick;
     std::optional<RosterPolicy::Action> waitingAgain;
     RosterRemovals removals;
-    uint64_t sentAt = 0, lastSent = 0;
+    uint64_t sentAt = 0;
     bool hovered = false;
     int lastHostImage = -1;
     bool lastHostPhase = false;
@@ -140,14 +140,11 @@ namespace
             return;
         if (!Lobby::priorityReady())
             return;
-        const auto now = GetTickCount64();
-        if (lastSent && now - lastSent < 500)
-            return;
         const auto action = removals.next(snapshot());
         if (!action)
             return;
         pending = *action;
-        sentAt = lastSent = now;
+        sentAt = GetTickCount64();
         if (!Lobby::mapSend(action->command))
         {
             pending.reset();
@@ -227,8 +224,7 @@ namespace
         }
         if (endScreen() && !snapshot().players[0].synchronized)
             return;
-        const auto now = GetTickCount64();
-        if (lastSent && now - lastSent < 500)
+        if (!Lobby::priorityReady())
         {
             Lobby::menuNotice("HBC: wait for the previous lobby action.");
             return;
@@ -236,7 +232,7 @@ namespace
         if (!RosterPolicy::targetUnchanged(*action, snapshot()))
             return;
         pending = *action;
-        sentAt = lastSent = now;
+        sentAt = GetTickCount64();
         if (!Lobby::mapSend(action->command))
         {
             pending.reset();
@@ -263,9 +259,6 @@ namespace
         // the map queue from finishing its seed cleanup and deadlock both actions.
         if (Maps::busy() || Roster::busy() || !Lobby::priorityReady() ||
             !RosterPolicy::again(snapshot(), true, true))
-            return;
-        const auto now = GetTickCount64();
-        if (lastSent && now - lastSent < 500)
             return;
         const auto action = *waitingAgain;
         waitingAgain.reset();
@@ -364,7 +357,7 @@ void Roster::disable()
     thread = 0;
     pending.reset();
     hovered = false;
-    sentAt = lastSent = 0;
+    sentAt = 0;
     lastHostImage = -1;
     lastHostPhase = false;
     ownRemovalExposed = false;
@@ -624,7 +617,7 @@ void Roster::pump()
         if (RosterPolicy::targetUnchanged(action, snapshot()))
         {
             pending = action;
-            sentAt = lastSent = GetTickCount64();
+            sentAt = GetTickCount64();
             if (!Lobby::mapSend(action.command))
                 pending.reset();
             else

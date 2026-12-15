@@ -7,6 +7,7 @@
 #include "NativeText.h"
 #include <cstring>
 #include <array>
+#include <utility>
 
 namespace
 {
@@ -178,20 +179,22 @@ bool AgainButton::create(BYTE* end)
     buttonTarget = map->rectangle(buttonTarget);
     // Keep the chat edit's existing font/frontend geometry; mapping its template
     // rectangle changes its height.
-    constexpr unsigned ids[]{0x1b6b, 0x44b, 0x6ab};
-    const unsigned offsets[]{finished ? 0x10528u : 0x3a538u, 0xff28u, 0x10318u};
+    // Back belongs to the individual dialog. Help and chat belong to their common base.
+    const std::pair<unsigned, unsigned> controls[]{
+        {0x1b6b, finished ? 0x10528u : 0x3aa8cu}, {0x44b, 0xff28}, {0x6ab, 0x10318}};
     for (size_t i = 0; i < cells.size(); ++i)
     {
+        const auto [id, offset] = controls[i];
         auto& cell = cells[i];
-        cell.window = GetDlgItem(f<HWND>(parent, 0x20), ids[i]);
+        cell.window = GetDlgItem(f<HWND>(parent, 0x20), id);
         if (!IsWindow(cell.window) || GetParent(cell.window) != f<HWND>(parent, 0x20) ||
-            !HostSchemeLayout::rectangle(dialog, ids[i], cell.target))
+            !HostSchemeLayout::rectangle(dialog, id, cell.target))
         {
             destroy();
             return false;
         }
         cell.target = map->rectangle(cell.target);
-        cell.object = parent + offsets[i];
+        cell.object = parent + offset;
         GetWindowRect(cell.window, &cell.original);
         MapWindowPoints(
             nullptr, f<HWND>(parent, 0x20), reinterpret_cast<POINT*>(&cell.original), 2);

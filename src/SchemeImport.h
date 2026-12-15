@@ -27,15 +27,14 @@ namespace SchemeImport
                 lobby = current;
         }
 
-        Bytes forSend(const Bytes& current) const
+        const uint8_t* confirmed(const uint8_t* current) const
         {
-            return lobby.value_or(current);
+            return lobby ? lobby->data() : current;
         }
 
-        void reset(bool continuingRound = false)
+        void reset()
         {
-            if (!continuingRound)
-                lobby.reset();
+            lobby.reset();
         }
     };
 
@@ -51,14 +50,18 @@ namespace SchemeImport
         }
     };
 
-    inline uint32_t read(const Bytes& b, unsigned offset, unsigned width = 1)
+    inline uint32_t read(const uint8_t* bytes, unsigned offset, unsigned width = 1)
     {
         uint32_t value = 0;
-        if (offset + width > b.size())
+        if (width > sizeof(value) || offset > payloadSize - width)
             return 0;
-        for (unsigned i = 0; i < width; ++i)
-            value |= static_cast<uint32_t>(b[offset + i]) << (i * 8);
+        memcpy(&value, bytes + offset, width);
         return value;
+    }
+
+    inline uint32_t read(const Bytes& b, unsigned offset, unsigned width = 1)
+    {
+        return read(b.data(), offset, width);
     }
 
     inline Parsed parse(const std::vector<uint8_t>& file)
@@ -109,6 +112,20 @@ namespace SchemeImport
             return mode ? MenuPolicy::objectByte(mode, index) : 0;
         }
         return raw;
+    }
+
+    inline bool changedOutside(
+        const Bytes& sent, const uint8_t* received, const CommandQueue::Request& pending)
+    {
+        for (unsigned i = 0; i < sent.size(); ++i)
+        {
+            const auto address = base + i;
+            if (address >= pending.address && address < pending.address + pending.width)
+                continue;
+            if (normalize(address, sent[i]) != normalize(address, received[i]))
+                return true;
+        }
+        return false;
     }
 
     struct Plan
